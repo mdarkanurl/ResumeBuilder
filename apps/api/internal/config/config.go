@@ -15,6 +15,7 @@ type Config struct {
 	AllowedOrigin string
 	KafkaBrokers  []string
 	KafkaTopic    string
+	KafkaGroupID  string
 }
 
 func Load() Config {
@@ -25,6 +26,7 @@ func Load() Config {
 		AllowedOrigin: getEnv("CORS_ALLOWED_ORIGIN", "http://localhost:5173"),
 		KafkaBrokers:  splitList(getEnv("KAFKA_BROKERS", "localhost:9092")),
 		KafkaTopic:    getEnv("KAFKA_TOPIC", "resume-uploaded"),
+		KafkaGroupID:  getEnv("KAFKA_GROUP_ID", "resume-worker"),
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/config"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/handler"
+	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/kafka"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/middleware"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/repository"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/service"
@@ -20,8 +21,15 @@ import (
 func main() {
 	cfg := config.Load()
 
+	producer := kafka.NewProducer(cfg.KafkaBrokers, cfg.KafkaTopic)
+	defer func() {
+		if err := producer.Close(); err != nil {
+			log.Printf("close kafka producer: %v", err)
+		}
+	}()
+
 	repo := repository.NewFileResumeRepository(cfg.UploadDir)
-	resumeService := service.NewResumeService(repo)
+	resumeService := service.NewResumeService(repo, producer)
 	resumeHandler := handler.NewResumeHandler(resumeService, cfg.MaxUploadSize)
 
 	mux := http.NewServeMux()

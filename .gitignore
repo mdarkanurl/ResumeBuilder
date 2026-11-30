@@ -10,6 +10,10 @@
 /uploads/
 server
 !server/
+vendor
+worker
+!worker/
+
 
 # Node
 node_modules/

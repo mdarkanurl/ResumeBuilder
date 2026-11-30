@@ -1,4 +1,3 @@
-// Package service contains the business rules of the API.
 package service
 
 import (
@@ -6,14 +5,16 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 var (
-	ErrEmptyFile = errors.New("uploaded file is empty")
-	ErrNotPDF = errors.New("only PDF files are allowed")
+	ErrEmptyFile       = errors.New("uploaded file is empty")
+	ErrNotPDF          = errors.New("only PDF files are allowed")
 	ErrInvalidFilename = errors.New("invalid file name")
 )
 
@@ -27,11 +28,12 @@ type UploadResult struct {
 }
 
 type ResumeService struct {
-	repo ResumeRepository
+	repo      ResumeRepository
+	publisher EventPublisher
 }
 
-func NewResumeService(repo ResumeRepository) *ResumeService {
-	return &ResumeService{repo: repo}
+func NewResumeService(repo ResumeRepository, publisher EventPublisher) *ResumeService {
+	return &ResumeService{repo: repo, publisher: publisher}
 }
 
 func (s *ResumeService) Upload(ctx context.Context, filename string, src io.Reader) (UploadResult, error) {
@@ -55,6 +57,17 @@ func (s *ResumeService) Upload(ctx context.Context, filename string, src io.Read
 	size, err := s.repo.Save(ctx, safeName, reader)
 	if err != nil {
 		return UploadResult{}, err
+	}
+
+	if s.publisher != nil {
+		event := ResumeUploadedEvent{
+			Filename:   safeName,
+			Size:       size,
+			UploadedAt: time.Now().UTC(),
+		}
+		if err := s.publisher.PublishResumeUploaded(ctx, event); err != nil {
+			log.Printf("publish resume-uploaded event for %q: %v", safeName, err)
+		}
 	}
 
 	return UploadResult{Filename: safeName, Size: size}, nil
