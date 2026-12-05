@@ -15,10 +15,23 @@ import (
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/kafka"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/middleware"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/service"
+	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/storage"
 )
 
 func main() {
 	cfg := config.Load()
+
+	store, err := storage.NewS3(context.Background(), storage.Config{
+		Endpoint:        cfg.S3Endpoint,
+		Region:          cfg.S3Region,
+		Bucket:          cfg.S3Bucket,
+		AccessKeyID:     cfg.S3AccessKeyID,
+		SecretAccessKey: cfg.S3SecretAccessKey,
+		ForcePathStyle:  cfg.S3ForcePathStyle,
+	})
+	if err != nil {
+		log.Fatalf("configure storage: %v", err)
+	}
 
 	producer := kafka.NewProducer(cfg.KafkaBrokers, cfg.KafkaTopic)
 	defer func() {
@@ -27,7 +40,7 @@ func main() {
 		}
 	}()
 
-	resumeService := service.NewResumeService(producer)
+	resumeService := service.NewResumeService(store, producer)
 	resumeHandler := handler.NewResumeHandler(resumeService, cfg.MaxUploadSize)
 
 	mux := http.NewServeMux()

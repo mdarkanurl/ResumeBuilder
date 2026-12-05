@@ -23,7 +23,7 @@ apps/
       main.tsx
   api/                  Go backend
     cmd/server/         HTTP API entrypoint
-    cmd/worker/         Kafka consumer (stores PDFs)
+    cmd/worker/         Kafka consumer (extracts PDF text)
     internal/
       config/           Environment configuration
       handler/          HTTP handlers
@@ -31,10 +31,9 @@ apps/
       kafka/            Producer and consumer
       extract/          PDF text extraction
       service/          Business logic
-      repository/       Persistence (used by the worker)
+      storage/          S3 client for Supabase Storage
       database/         Reserved for database wiring
     migrations/         Reserved for SQL migrations
-    uploads/            Local resume storage (gitignored)
 docs/                   Architecture and API notes
 scripts/                Development scripts
 ```
@@ -82,17 +81,32 @@ docker compose up -d
 ```
 
 The compose file creates the `resume-uploaded` topic with a 10 MiB message
-limit. After a successful upload the API publishes the raw PDF bytes to
-`KAFKA_TOPIC` with `filename`, `uploaded_at`, and `content_type` headers; the
-worker consumes the message, stores the PDF in `UPLOAD_DIR`, and extracts its
-text (logged for now). See `apps/api/internal/kafka` and
-`apps/api/internal/extract`.
+limit. After validating an upload the API stores the PDF in Supabase Storage
+and then publishes the raw PDF bytes to `KAFKA_TOPIC` with `filename`,
+`location`, `uploaded_at`, and `content_type` headers. The worker consumes the
+message and extracts the text (logged for now). See `apps/api/internal/kafka`,
+`apps/api/internal/storage`, and `apps/api/internal/extract`.
 
-Run the worker alongside the API:
+Run the worker alongside the API. The API needs the `S3_*` variables below:
 
 ```bash
 cd apps/api && go run ./cmd/worker
 ```
+
+### Storage (Supabase)
+
+The API uploads PDFs through Supabase's S3-compatible Storage API before
+publishing them:
+
+1. Create a bucket in **Storage** (for example `resumes`).
+2. Open **Project Settings → Storage → S3 connection** and generate an access
+   key pair.
+3. Set `S3_ENDPOINT`
+   (`https://<project-ref>.storage.supabase.co/storage/v1/s3`), `S3_REGION`
+   (your project's region), `S3_BUCKET`, `S3_ACCESS_KEY_ID`, and
+   `S3_SECRET_ACCESS_KEY` in `.env`.
+
+Keep `S3_FORCE_PATH_STYLE=true`; Supabase expects path-style requests.
 
 ## Build
 
@@ -115,21 +129,32 @@ Limits and behaviour:
 
 - PDF content is verified from the file header, not the extension.
 - Maximum upload size defaults to 5 MiB (`MAX_UPLOAD_SIZE`).
-- The API does not write uploads itself: it publishes them to Kafka and the
-  worker stores them in `UPLOAD_DIR` using the sanitized base name.
+- The API does not write files locally: it uploads them to Supabase Storage
+  using the sanitized base name as the object key, then publishes them to Kafka.
 
 ## Configuration
 
 | Variable              | Default                 | Used by |
 | --------------------- | ----------------------- | ------- |
 | `PORT`                | `8080`                  | API     |
-| `UPLOAD_DIR`          | `./uploads`             | worker  |
 | `MAX_UPLOAD_SIZE`     | `5242880`               | API     |
 | `CORS_ALLOWED_ORIGIN` | `http://localhost:5173` | API     |
 | `KAFKA_BROKERS`       | `localhost:9092`        | API, worker |
 | `KAFKA_TOPIC`         | `resume-uploaded`       | API, worker |
 | `KAFKA_GROUP_ID`      | `resume-worker`         | worker  |
+| `S3_ENDPOINT`         | –                       | API     |
+| `S3_REGION`           | `us-east-1`             | API     |
+| `S3_BUCKET`           | `resumes`               | API     |
+| `S3_ACCESS_KEY_ID`    | –                       | API     |
+| `S3_SECRET_ACCESS_KEY`| –                       | API     |
+| `S3_FORCE_PATH_STYLE` | `true`                  | API     |
 | `VITE_API_BASE_URL`   | `/api`                  | Web     |
+
+`S3_ENDPOINT` is your Supabase Storage S3 endpoint
+(`https://<project-ref>.storage.supabase.co/storage/v1/s3`); keep path-style
+enabled and set `S3_REGION` to your project's region. If the access key
+variables are empty, the AWS SDK falls back to its default credential chain
+(`AWS_ACCESS_KEY_ID`, shared config, instance role, …).
 
 More detail: [docs/architecture.md](docs/architecture.md) and
 [docs/api.md](docs/api.md).

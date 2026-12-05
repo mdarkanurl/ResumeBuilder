@@ -22,12 +22,17 @@ type UploadResult struct {
 	Size     int64  `json:"size"`
 }
 
+type ResumeStorage interface {
+	Save(ctx context.Context, filename string, content []byte) (string, error)
+}
+
 type ResumeService struct {
+	storage   ResumeStorage
 	publisher EventPublisher
 }
 
-func NewResumeService(publisher EventPublisher) *ResumeService {
-	return &ResumeService{publisher: publisher}
+func NewResumeService(storage ResumeStorage, publisher EventPublisher) *ResumeService {
+	return &ResumeService{storage: storage, publisher: publisher}
 }
 
 func (s *ResumeService) Upload(ctx context.Context, filename string, src io.Reader) (UploadResult, error) {
@@ -52,16 +57,21 @@ func (s *ResumeService) Upload(ctx context.Context, filename string, src io.Read
 		return UploadResult{}, ErrNotPDF
 	}
 
-	if s.publisher == nil {
-		return UploadResult{}, fmt.Errorf("publish resume %q: no event publisher configured", safeName)
+	if s.storage == nil || s.publisher == nil {
+		return UploadResult{}, fmt.Errorf("upload resume %q: storage and publisher must be configured", safeName)
+	}
+
+	location, err := s.storage.Save(ctx, safeName, content)
+	if err != nil {
+		return UploadResult{}, fmt.Errorf("store resume %q: %w", safeName, err)
 	}
 
 	event := ResumeUploadedEvent{
 		Filename:   safeName,
+		Location:   location,
 		Content:    content,
 		UploadedAt: time.Now().UTC(),
 	}
-
 	if err := s.publisher.PublishResumeUploaded(ctx, event); err != nil {
 		return UploadResult{}, fmt.Errorf("publish resume %q: %w", safeName, err)
 	}
@@ -71,7 +81,7 @@ func (s *ResumeService) Upload(ctx context.Context, filename string, src io.Read
 
 func sanitizeFilename(filename string) (string, error) {
 	name := filepath.Base(strings.TrimSpace(filename))
-	if name == "" || name == "." || name == string(filepath.Separator) {
+	if name == "" || name == "." || name == ".." || name == string(filepath.Separator) {
 		return "", ErrInvalidFilename
 	}
 	return name, nil

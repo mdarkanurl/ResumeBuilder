@@ -7,6 +7,7 @@ import (
 
 type ResumeUploadedEvent struct {
 	Filename   string
+	Location   string
 	Content    []byte
 	UploadedAt time.Time
 }

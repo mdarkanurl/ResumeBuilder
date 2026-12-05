@@ -3,7 +3,8 @@
 ## Overview
 
 ```
-Browser (React) ──/api──▶ Vite dev proxy ──▶ Go API ──▶ Kafka ──▶ worker ──▶ uploads/
+Browser (React) ──/api──▶ Vite dev proxy ──▶ Go API ──┬──▶ Supabase Storage
+                                                      └──▶ Kafka ──▶ worker
 ```
 
 The web app and the API are independent applications in one repository. During
@@ -18,26 +19,26 @@ only ever talks to one origin.
 | Transport      | `internal/handler`    | Multipart parsing, status codes, JSON responses |
 | Cross-cutting  | `internal/middleware` | Logging, panic recovery, CORS                   |
 | Business rules | `internal/service`    | PDF validation, filename sanitisation, event publication |
-| Persistence    | `internal/repository` | Writing PDFs to `UPLOAD_DIR` (worker only)      |
+| Storage        | `internal/storage`    | Uploading PDFs to Supabase Storage via S3 (API) |
 | Messaging      | `internal/kafka`      | Publishing raw PDFs and consuming upload events  |
-| Worker         | `cmd/worker`          | Kafka consumer: stores PDFs and extracts their text |
+| Worker         | `cmd/worker`          | Kafka consumer: extracts PDF text                |
 | Configuration  | `internal/config`     | Environment variables and defaults              |
 
-Dependencies point inward: handlers depend on services, the service depends on a
-small publisher interface, and the worker wires the repository directly. The
-repository knows nothing about HTTP or Kafka.
+Dependencies point inward: handlers depend on services, the service depends on
+storage and publisher interfaces, and the server wires the S3 client and Kafka
+producer. The storage package knows nothing about HTTP or Kafka.
 
 ### Why no database package yet
 
-The worker currently stores resumes on the local filesystem. `internal/database`
-and `migrations/` are reserved for the first real database integration so the
-layout is ready when that happens.
+The API stores resumes in Supabase Storage, so no relational database is needed
+yet. `internal/database` and `migrations/` are reserved for the first real
+database integration so the layout is ready when that happens.
 
 ## Adding a feature
 
 1. Add the business rule to `internal/service`.
-2. Add persistence to `internal/repository` and call it from the component that
-   owns it (the worker for consumed messages).
+2. Add persistence to `internal/storage` and call it from the component that
+   owns it (the API for uploads).
 3. Expose it through `internal/handler`.
 4. Register the route in `cmd/server/main.go`.
 5. Add the client call in `apps/web/src/services` and the UI in

@@ -10,23 +10,37 @@ const defaultMaxUploadSize = 5 << 20
 
 type Config struct {
 	Port          string
-	UploadDir     string
 	MaxUploadSize int64
 	AllowedOrigin string
-	KafkaBrokers  []string
-	KafkaTopic    string
-	KafkaGroupID  string
+
+	KafkaBrokers []string
+	KafkaTopic   string
+	KafkaGroupID string
+
+	S3Endpoint        string
+	S3Region          string
+	S3Bucket          string
+	S3AccessKeyID     string
+	S3SecretAccessKey string
+	S3ForcePathStyle  bool
 }
 
 func Load() Config {
 	return Config{
 		Port:          getEnv("PORT", "8080"),
-		UploadDir:     getEnv("UPLOAD_DIR", "./uploads"),
 		MaxUploadSize: getEnvInt64("MAX_UPLOAD_SIZE", defaultMaxUploadSize),
 		AllowedOrigin: getEnv("CORS_ALLOWED_ORIGIN", "http://localhost:5173"),
-		KafkaBrokers:  splitList(getEnv("KAFKA_BROKERS", "localhost:9092")),
-		KafkaTopic:    getEnv("KAFKA_TOPIC", "resume-uploaded"),
-		KafkaGroupID:  getEnv("KAFKA_GROUP_ID", "resume-worker"),
+
+		KafkaBrokers: splitList(getEnv("KAFKA_BROKERS", "localhost:9092")),
+		KafkaTopic:   getEnv("KAFKA_TOPIC", "resume-uploaded"),
+		KafkaGroupID: getEnv("KAFKA_GROUP_ID", "resume-worker"),
+
+		S3Endpoint:        getEnv("S3_ENDPOINT", ""),
+		S3Region:          getEnv("S3_REGION", "ap-southeast-2"),
+		S3Bucket:          getEnv("S3_BUCKET", "resumes"),
+		S3AccessKeyID:     getEnv("S3_ACCESS_KEY_ID", ""),
+		S3SecretAccessKey: getEnv("S3_SECRET_ACCESS_KEY", ""),
+		S3ForcePathStyle:  getEnvBool("S3_FORCE_PATH_STYLE", true),
 	}
 }
 
@@ -44,6 +58,18 @@ func getEnvInt64(key string, fallback int64) int64 {
 	}
 	parsed, err := strconv.ParseInt(value, 10, 64)
 	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
+}
+
+func getEnvBool(key string, fallback bool) bool {
+	value, ok := os.LookupEnv(key)
+	if !ok || value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
 		return fallback
 	}
 	return parsed
