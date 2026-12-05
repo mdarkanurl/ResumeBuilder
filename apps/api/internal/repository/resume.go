@@ -2,11 +2,15 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+var ErrInvalidFilename = errors.New("invalid file name")
 
 type FileResumeRepository struct {
 	dir string
@@ -20,11 +24,17 @@ func (r *FileResumeRepository) Save(ctx context.Context, filename string, src io
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
+
+	name := filepath.Base(strings.TrimSpace(filename))
+	if name == "" || name == "." || name == string(filepath.Separator) {
+		return 0, ErrInvalidFilename
+	}
+
 	if err := os.MkdirAll(r.dir, 0o755); err != nil {
 		return 0, fmt.Errorf("create upload directory: %w", err)
 	}
 
-	dst, err := os.Create(filepath.Join(r.dir, filename))
+	dst, err := os.Create(filepath.Join(r.dir, name))
 	if err != nil {
 		return 0, fmt.Errorf("create file: %w", err)
 	}

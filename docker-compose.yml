@@ -17,6 +17,8 @@ services:
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
       CLUSTER_ID: "5G6xxn65RA2K20qjG7qSEw"
       KAFKA_LOG_DIRS: "/var/lib/kafka/data"
+      KAFKA_MESSAGE_MAX_BYTES: 10485760
+      KAFKA_REPLICA_FETCH_MAX_BYTES: 10485760
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
@@ -49,13 +51,23 @@ services:
             --create --if-not-exists \
             --topic "$$topic" \
             --partitions "$$PARTITIONS" \
-            --replication-factor 1
+            --replication-factor 1 \
+            --config max.message.bytes=$$MAX_MESSAGE_BYTES
+          # --if-not-exists keeps existing topics untouched, so apply the
+          # larger message limit explicitly as well.
+          /opt/kafka/bin/kafka-configs.sh \
+            --bootstrap-server kafka:19092 \
+            --alter \
+            --entity-type topics \
+            --entity-name "$$topic" \
+            --add-config max.message.bytes=$$MAX_MESSAGE_BYTES
         done
         echo "--- topics ---"
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --list
     environment:
       TOPICS: "resume-uploaded"
       PARTITIONS: "3"
+      MAX_MESSAGE_BYTES: "10485760"
     restart: "no"
 
 volumes:

@@ -22,13 +22,15 @@ apps/
       App.tsx
       main.tsx
   api/                  Go backend
-    cmd/server/         Application entrypoint
+    cmd/server/         HTTP API entrypoint
+    cmd/worker/         Kafka consumer (stores PDFs)
     internal/
       config/           Environment configuration
       handler/          HTTP handlers
       middleware/       Logging, recovery, CORS
+      kafka/            Producer and consumer
       service/          Business logic
-      repository/       Persistence
+      repository/       Persistence (used by the worker)
       database/         Reserved for database wiring
     migrations/         Reserved for SQL migrations
     uploads/            Local resume storage (gitignored)
@@ -78,8 +80,17 @@ cd apps/web && npm run dev
 docker compose up -d
 ```
 
-The compose file creates the `resume-uploaded` topic. Publishing events is not
-wired up yet; see `apps/api/internal/service/kafka.go`.
+The compose file creates the `resume-uploaded` topic with a 10 MiB message
+limit. After a successful upload the API publishes the raw PDF bytes to
+`KAFKA_TOPIC` with `filename`, `uploaded_at`, and `content_type` headers; the
+worker consumes the message and stores the PDF in `UPLOAD_DIR`. See
+`apps/api/internal/kafka`.
+
+Run the worker alongside the API:
+
+```bash
+cd apps/api && go run ./cmd/worker
+```
 
 ## Build
 
@@ -102,18 +113,20 @@ Limits and behaviour:
 
 - PDF content is verified from the file header, not the extension.
 - Maximum upload size defaults to 5 MiB (`MAX_UPLOAD_SIZE`).
-- Files are stored in `UPLOAD_DIR` using the client-provided base name.
+- The API does not write uploads itself: it publishes them to Kafka and the
+  worker stores them in `UPLOAD_DIR` using the sanitized base name.
 
 ## Configuration
 
 | Variable              | Default                 | Used by |
 | --------------------- | ----------------------- | ------- |
 | `PORT`                | `8080`                  | API     |
-| `UPLOAD_DIR`          | `./uploads`             | API     |
+| `UPLOAD_DIR`          | `./uploads`             | worker  |
 | `MAX_UPLOAD_SIZE`     | `5242880`               | API     |
 | `CORS_ALLOWED_ORIGIN` | `http://localhost:5173` | API     |
-| `KAFKA_BROKERS`       | `localhost:9092`        | API     |
-| `KAFKA_TOPIC`         | `resume-uploaded`       | API     |
+| `KAFKA_BROKERS`       | `localhost:9092`        | API, worker |
+| `KAFKA_TOPIC`         | `resume-uploaded`       | API, worker |
+| `KAFKA_GROUP_ID`      | `resume-worker`         | worker  |
 | `VITE_API_BASE_URL`   | `/api`                  | Web     |
 
 More detail: [docs/architecture.md](docs/architecture.md) and

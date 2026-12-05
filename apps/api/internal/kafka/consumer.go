@@ -2,7 +2,6 @@ package kafka
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -47,8 +46,8 @@ func (c *Consumer) Run(ctx context.Context, handle Handler) error {
 			return fmt.Errorf("fetch kafka message: %w", err)
 		}
 
-		var event service.ResumeUploadedEvent
-		if err := json.Unmarshal(msg.Value, &event); err != nil {
+		event, err := decodeMessage(msg)
+		if err != nil {
 			log.Printf("kafka: dropping malformed message topic=%s partition=%d offset=%d: %v", msg.Topic, msg.Partition, msg.Offset, err)
 			if err := c.reader.CommitMessages(ctx, msg); err != nil {
 				return fmt.Errorf("commit malformed message: %w", err)

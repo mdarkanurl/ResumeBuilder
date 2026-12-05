@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -10,11 +12,14 @@ import (
 
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/config"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/kafka"
+	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/repository"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/service"
 )
 
 func main() {
 	cfg := config.Load()
+
+	repo := repository.NewFileResumeRepository(cfg.UploadDir)
 
 	consumer := kafka.NewConsumer(cfg.KafkaBrokers, cfg.KafkaTopic, cfg.KafkaGroupID)
 	defer func() {
@@ -26,10 +31,15 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	log.Printf("worker consuming %q from %v (group %q)", cfg.KafkaTopic, cfg.KafkaBrokers, cfg.KafkaGroupID)
+	log.Printf("worker consuming %q from %v (group %q) into %s", cfg.KafkaTopic, cfg.KafkaBrokers, cfg.KafkaGroupID, cfg.UploadDir)
 
-	err := consumer.Run(ctx, func(_ context.Context, event service.ResumeUploadedEvent) error {
-		log.Printf("resume uploaded: filename=%q size=%d uploaded_at=%s", event.Filename, event.Size, event.UploadedAt.Format(time.RFC3339))
+	err := consumer.Run(ctx, func(ctx context.Context, event service.ResumeUploadedEvent) error {
+		size, err := repo.Save(ctx, event.Filename, bytes.NewReader(event.Content))
+		if err != nil {
+			return fmt.Errorf("save resume %q: %w", event.Filename, err)
+		}
+
+		log.Printf("stored resume: filename=%q size=%d uploaded_at=%s", event.Filename, size, event.UploadedAt.Format(time.RFC3339))
 		return nil
 	})
 	if err != nil {

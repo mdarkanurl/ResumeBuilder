@@ -6,9 +6,13 @@ import (
 )
 
 type ResumeUploadedEvent struct {
-	Filename   string    `json:"filename"`
-	Size       int64     `json:"size"`
-	UploadedAt time.Time `json:"uploaded_at"`
+	Filename   string
+	Content    []byte
+	UploadedAt time.Time
+}
+
+func (e ResumeUploadedEvent) Size() int64 {
+	return int64(len(e.Content))
 }
 
 type EventPublisher interface {

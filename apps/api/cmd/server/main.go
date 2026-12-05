@@ -14,7 +14,6 @@ import (
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/handler"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/kafka"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/middleware"
-	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/repository"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/service"
 )
 
@@ -28,8 +27,7 @@ func main() {
 		}
 	}()
 
-	repo := repository.NewFileResumeRepository(cfg.UploadDir)
-	resumeService := service.NewResumeService(repo, producer)
+	resumeService := service.NewResumeService(producer)
 	resumeHandler := handler.NewResumeHandler(resumeService, cfg.MaxUploadSize)
 
 	mux := http.NewServeMux()
@@ -46,7 +44,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("API listening on http://localhost:%s (uploads: %s)", cfg.Port, cfg.UploadDir)
+		log.Printf("API listening on http://localhost:%s (events: %s at %v)", cfg.Port, cfg.KafkaTopic, cfg.KafkaBrokers)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server failed: %v", err)
 		}

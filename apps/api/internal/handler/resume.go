@@ -52,7 +52,7 @@ func (h *ResumeHandler) Upload(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 		default:
 			log.Printf("upload %q failed: %v", header.Filename, err)
-			http.Error(w, "Unable to save the file", http.StatusInternalServerError)
+			http.Error(w, "Unable to process the file", http.StatusInternalServerError)
 		}
 		return
 	}

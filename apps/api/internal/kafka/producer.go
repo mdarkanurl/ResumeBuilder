@@ -2,7 +2,6 @@ package kafka
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -30,27 +29,23 @@ func NewProducer(brokers []string, topic string) *Producer {
 			Balancer:               &kafka.Hash{},
 			RequiredAcks:           kafka.RequireAll,
 			MaxAttempts:            1,
+			BatchBytes:             maxMessageBytes,
 			BatchTimeout:           10 * time.Millisecond,
-			WriteTimeout:           5 * time.Second,
+			WriteTimeout:           10 * time.Second,
 			AllowAutoTopicCreation: false,
 		},
 	}
 }
 
 func (p *Producer) PublishResumeUploaded(ctx context.Context, event service.ResumeUploadedEvent) error {
-	value, err := json.Marshal(event)
-	if err != nil {
-		return fmt.Errorf("marshal resume-uploaded event: %w", err)
+	if len(event.Content) == 0 {
+		return fmt.Errorf("marshal resume-uploaded event: empty pdf payload")
 	}
 
 	backoff := publishBackoff
 	var lastErr error
 	for attempt := 1; attempt <= publishAttempts; attempt++ {
-		lastErr = p.writer.WriteMessages(ctx, kafka.Message{
-			Key:   []byte(event.Filename),
-			Value: value,
-			Time:  event.UploadedAt,
-		})
+		lastErr = p.writer.WriteMessages(ctx, encodeMessage(event))
 		if lastErr == nil {
 			return nil
 		}

@@ -46,11 +46,27 @@ Content-Type: application/json
 | 400    | Missing file, non-PDF content, invalid filename           |
 | 400    | Not multipart, missing boundary, malformed form           |
 | 413    | File exceeds `MAX_UPLOAD_SIZE`                            |
-| 500    | Storage failure                                           |
+| 500    | Kafka publish failure                                     |
 
 Error bodies are plain text.
 
 ## Kafka events
 
-Not implemented yet. The intended event is published to `KAFKA_TOPIC`
-(`resume-uploaded`) after a successful upload.
+After validating the PDF, the API publishes it to `KAFKA_TOPIC`
+(`resume-uploaded`). The worker consumes the message and writes the PDF to
+`UPLOAD_DIR`; the API itself does not store files.
+
+- **Message value:** the raw PDF bytes (no base64/JSON wrapper).
+- **Message key:** the sanitized filename, so one resume always lands on the
+  same partition.
+- **Headers:**
+
+  | Header         | Value                                  |
+  | -------------- | -------------------------------------- |
+  | `filename`     | Sanitized file name                    |
+  | `uploaded_at`  | RFC 3339 timestamp (UTC)               |
+  | `content_type` | Always `application/pdf`               |
+
+The broker and topic allow messages up to 10 MiB, comfortably above the 5 MiB
+upload limit. Because the API keeps no local copy, a failed publish makes the
+whole upload fail with `500` so the client knows to retry.
