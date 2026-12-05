@@ -61,7 +61,7 @@ func (s *ResumeService) Upload(ctx context.Context, filename string, src io.Read
 		Content:    content,
 		UploadedAt: time.Now().UTC(),
 	}
-	
+
 	if err := s.publisher.PublishResumeUploaded(ctx, event); err != nil {
 		return UploadResult{}, fmt.Errorf("publish resume %q: %w", safeName, err)
 	}

@@ -20,7 +20,7 @@ only ever talks to one origin.
 | Business rules | `internal/service`    | PDF validation, filename sanitisation, event publication |
 | Persistence    | `internal/repository` | Writing PDFs to `UPLOAD_DIR` (worker only)      |
 | Messaging      | `internal/kafka`      | Publishing raw PDFs and consuming upload events  |
-| Worker         | `cmd/worker`          | Long-running Kafka consumer that stores PDFs    |
+| Worker         | `cmd/worker`          | Kafka consumer: stores PDFs and extracts their text |
 | Configuration  | `internal/config`     | Environment variables and defaults              |
 
 Dependencies point inward: handlers depend on services, the service depends on a

@@ -13,8 +13,8 @@ const (
 	headerFilename    = "filename"
 	headerUploadedAt  = "uploaded_at"
 	headerContentType = "content_type"
-	contentTypePDF = "application/pdf"
-	maxMessageBytes = 10 << 20
+	contentTypePDF    = "application/pdf"
+	maxMessageBytes   = 10 << 20
 )
 
 func encodeMessage(event service.ResumeUploadedEvent) kafkago.Message {

@@ -29,6 +29,7 @@ apps/
       handler/          HTTP handlers
       middleware/       Logging, recovery, CORS
       kafka/            Producer and consumer
+      extract/          PDF text extraction
       service/          Business logic
       repository/       Persistence (used by the worker)
       database/         Reserved for database wiring
@@ -83,8 +84,9 @@ docker compose up -d
 The compose file creates the `resume-uploaded` topic with a 10 MiB message
 limit. After a successful upload the API publishes the raw PDF bytes to
 `KAFKA_TOPIC` with `filename`, `uploaded_at`, and `content_type` headers; the
-worker consumes the message and stores the PDF in `UPLOAD_DIR`. See
-`apps/api/internal/kafka`.
+worker consumes the message, stores the PDF in `UPLOAD_DIR`, and extracts its
+text (logged for now). See `apps/api/internal/kafka` and
+`apps/api/internal/extract`.
 
 Run the worker alongside the API:
 

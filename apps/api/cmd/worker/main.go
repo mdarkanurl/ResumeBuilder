@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/config"
+	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/extract"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/kafka"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/repository"
 	"github.com/mdarkanurl/ResumeBuilder/apps/api/internal/service"
@@ -40,6 +41,20 @@ func main() {
 		}
 
 		log.Printf("stored resume: filename=%q size=%d uploaded_at=%s", event.Filename, size, event.UploadedAt.Format(time.RFC3339))
+
+		text, err := extract.Text(ctx, event.Content)
+		if err != nil {
+			log.Printf("extract text from %q: %v", event.Filename, err)
+			return nil
+		}
+
+		// create a file and save the text there
+		err = os.WriteFile(event.Filename+".txt", []byte(text), 0644)
+		if err != nil {
+			log.Printf("error writing file: %v", err)
+			return err
+		}
+
 		return nil
 	})
 	if err != nil {
