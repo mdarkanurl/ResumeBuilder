@@ -4,6 +4,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const defaultMaxUploadSize = 5 << 20
@@ -23,6 +24,7 @@ type Config struct {
 	S3AccessKeyID     string
 	S3SecretAccessKey string
 	S3ForcePathStyle  bool
+	S3PresignExpiry   time.Duration
 }
 
 func Load() Config {
@@ -41,6 +43,7 @@ func Load() Config {
 		S3AccessKeyID:     getEnv("S3_ACCESS_KEY_ID", ""),
 		S3SecretAccessKey: getEnv("S3_SECRET_ACCESS_KEY", ""),
 		S3ForcePathStyle:  getEnvBool("S3_FORCE_PATH_STYLE", true),
+		S3PresignExpiry:   getEnvDuration("S3_PRESIGN_EXPIRY", time.Hour),
 	}
 }
 
@@ -70,6 +73,18 @@ func getEnvBool(key string, fallback bool) bool {
 	}
 	parsed, err := strconv.ParseBool(value)
 	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func getEnvDuration(key string, fallback time.Duration) time.Duration {
+	value, ok := os.LookupEnv(key)
+	if !ok || value == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil || parsed <= 0 {
 		return fallback
 	}
 	return parsed

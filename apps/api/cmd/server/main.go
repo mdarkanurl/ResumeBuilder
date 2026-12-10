@@ -28,6 +28,7 @@ func main() {
 		AccessKeyID:     cfg.S3AccessKeyID,
 		SecretAccessKey: cfg.S3SecretAccessKey,
 		ForcePathStyle:  cfg.S3ForcePathStyle,
+		PresignExpiry:   cfg.S3PresignExpiry,
 	})
 	if err != nil {
 		log.Fatalf("configure storage: %v", err)

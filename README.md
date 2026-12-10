@@ -82,10 +82,11 @@ docker compose up -d
 
 The compose file creates the `resume-uploaded` topic with a 10 MiB message
 limit. After validating an upload the API stores the PDF in Supabase Storage
-and then publishes the raw PDF bytes to `KAFKA_TOPIC` with `filename`,
-`location`, `uploaded_at`, and `content_type` headers. The worker consumes the
-message and extracts the text (logged for now). See `apps/api/internal/kafka`,
-`apps/api/internal/storage`, and `apps/api/internal/extract`.
+under a UUID key and then publishes the raw PDF bytes to `KAFKA_TOPIC` with
+`filename`, `location`, `job_description`, `uploaded_at`, and `content_type`
+headers. The worker consumes the message and extracts the text (logged for
+now). See `apps/api/internal/kafka`, `apps/api/internal/storage`, and
+`apps/api/internal/extract`.
 
 Run the worker alongside the API. The API needs the `S3_*` variables below:
 
@@ -116,21 +117,36 @@ Keep `S3_FORCE_PATH_STYLE=true`; Supabase expects path-style requests.
 
 ## API
 
-| Method | Path       | Description                          |
-| ------ | ---------- | ------------------------------------ |
-| GET    | `/healthz` | Health check                         |
-| POST   | `/upload`  | Multipart upload of a PDF (`file`)   |
+| Method | Path       | Description                                       |
+| ------ | ---------- | ------------------------------------------------- |
+| GET    | `/healthz` | Health check                                      |
+| POST   | `/upload`  | Multipart upload of a PDF + job description       |
 
 ```bash
-curl -F "file=@resume.pdf" http://localhost:8080/upload
+curl -F "file=@resume.pdf" \
+  -F "job_description=<the full job posting, at least 500 characters>" \
+  http://localhost:8080/upload
+```
+
+Success returns the sanitized filename, size, and a presigned resume URL:
+
+```json
+{
+  "filename": "resume.pdf",
+  "size": 248193,
+  "resume_url": "https://<project-ref>.storage.supabase.co/storage/v1/s3/resumes/<uuid>.pdf?X-Amz-..."
+}
 ```
 
 Limits and behaviour:
 
-- PDF content is verified from the file header, not the extension.
+- `file` must be a PDF (verified from the file header, not the extension).
+- `job_description` is required and must be at least 500 characters.
 - Maximum upload size defaults to 5 MiB (`MAX_UPLOAD_SIZE`).
 - The API does not write files locally: it uploads them to Supabase Storage
-  using the sanitized base name as the object key, then publishes them to Kafka.
+  under a generated UUID key, then publishes them to Kafka.
+- `resume_url` is a presigned link; it expires after `S3_PRESIGN_EXPIRY`
+  (default 1 hour).
 
 ## Configuration
 
@@ -148,6 +164,7 @@ Limits and behaviour:
 | `S3_ACCESS_KEY_ID`    | –                       | API     |
 | `S3_SECRET_ACCESS_KEY`| –                       | API     |
 | `S3_FORCE_PATH_STYLE` | `true`                  | API     |
+| `S3_PRESIGN_EXPIRY`   | `1h`                    | API     |
 | `VITE_API_BASE_URL`   | `/api`                  | Web     |
 
 `S3_ENDPOINT` is your Supabase Storage S3 endpoint

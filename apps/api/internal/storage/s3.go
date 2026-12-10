@@ -5,16 +5,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/google/uuid"
 )
 
-var ErrInvalidObjectKey = errors.New("invalid object key")
+const (
+	defaultPresignExpiry = time.Hour
+	maxPresignExpiry     = 7 * 24 * time.Hour
+)
 
 type Config struct {
 	Endpoint        string
@@ -23,11 +27,14 @@ type Config struct {
 	AccessKeyID     string
 	SecretAccessKey string
 	ForcePathStyle  bool
+	PresignExpiry   time.Duration
 }
 
 type S3 struct {
-	client *s3.Client
-	bucket string
+	client        *s3.Client
+	presigner     *s3.PresignClient
+	bucket        string
+	presignExpiry time.Duration
 }
 
 func NewS3(ctx context.Context, cfg Config) (*S3, error) {
@@ -39,6 +46,12 @@ func NewS3(ctx context.Context, cfg Config) (*S3, error) {
 	}
 	if cfg.Region == "" {
 		cfg.Region = "us-east-1"
+	}
+	if cfg.PresignExpiry <= 0 {
+		cfg.PresignExpiry = defaultPresignExpiry
+	}
+	if cfg.PresignExpiry > maxPresignExpiry {
+		cfg.PresignExpiry = maxPresignExpiry
 	}
 
 	loadOptions := []func(*awsconfig.LoadOptions) error{
@@ -64,14 +77,16 @@ func NewS3(ctx context.Context, cfg Config) (*S3, error) {
 		o.UsePathStyle = cfg.ForcePathStyle
 	})
 
-	return &S3{client: client, bucket: cfg.Bucket}, nil
+	return &S3{
+		client:        client,
+		presigner:     s3.NewPresignClient(client),
+		bucket:        cfg.Bucket,
+		presignExpiry: cfg.PresignExpiry,
+	}, nil
 }
 
-func (s *S3) Save(ctx context.Context, filename string, content []byte) (string, error) {
-	key, err := objectKey(filename)
-	if err != nil {
-		return "", err
-	}
+func (s *S3) Save(ctx context.Context, filename string, content []byte) (key, location string, err error) {
+	key = uuid.NewString() + ".pdf"
 
 	_, err = s.client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:        aws.String(s.bucket),
@@ -79,18 +94,23 @@ func (s *S3) Save(ctx context.Context, filename string, content []byte) (string,
 		Body:          bytes.NewReader(content),
 		ContentType:   aws.String("application/pdf"),
 		ContentLength: aws.Int64(int64(len(content))),
+		Metadata:      map[string]string{"original-filename": filename},
 	})
 	if err != nil {
-		return "", fmt.Errorf("put object %q: %w", key, err)
+		return "", "", fmt.Errorf("put object %q: %w", key, err)
 	}
 
-	return fmt.Sprintf("s3://%s/%s", s.bucket, key), nil
+	return key, fmt.Sprintf("s3://%s/%s", s.bucket, key), nil
 }
 
-func objectKey(filename string) (string, error) {
-	name := path.Base(strings.ReplaceAll(strings.TrimSpace(filename), "\\", "/"))
-	if name == "" || name == "." || name == ".." || name == "/" {
-		return "", ErrInvalidObjectKey
+func (s *S3) PresignedURL(ctx context.Context, key string) (string, error) {
+	request, err := s.presigner.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	}, s3.WithPresignExpires(s.presignExpiry))
+	if err != nil {
+		return "", fmt.Errorf("presign object %q: %w", key, err)
 	}
-	return name, nil
+
+	return request.URL, nil
 }

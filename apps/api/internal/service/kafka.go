@@ -6,10 +6,11 @@ import (
 )
 
 type ResumeUploadedEvent struct {
-	Filename   string
-	Location   string
-	Content    []byte
-	UploadedAt time.Time
+	Filename       string
+	Location       string
+	JobDescription string
+	Content        []byte
+	UploadedAt     time.Time
 }
 
 func (e ResumeUploadedEvent) Size() int64 {

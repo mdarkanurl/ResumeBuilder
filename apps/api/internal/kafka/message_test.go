@@ -12,10 +12,11 @@ func TestMessageRoundTrip(t *testing.T) {
 	uploadedAt := time.Date(2026, 12, 5, 10, 30, 0, 0, time.UTC)
 	content := []byte("%PDF-1.7\nresume bytes\n")
 	event := service.ResumeUploadedEvent{
-		Filename:   "resume.pdf",
-		Location:   "s3://resumes/resume.pdf",
-		Content:    content,
-		UploadedAt: uploadedAt,
+		Filename:       "resume.pdf",
+		Location:       "s3://resumes/resume.pdf",
+		JobDescription: "senior backend engineer, Go and Kafka",
+		Content:        content,
+		UploadedAt:     uploadedAt,
 	}
 
 	decoded, err := decodeMessage(encodeMessage(event))
@@ -28,6 +29,9 @@ func TestMessageRoundTrip(t *testing.T) {
 	}
 	if decoded.Location != event.Location {
 		t.Errorf("location = %q, want %q", decoded.Location, event.Location)
+	}
+	if decoded.JobDescription != event.JobDescription {
+		t.Errorf("job description = %q, want %q", decoded.JobDescription, event.JobDescription)
 	}
 	if !bytes.Equal(decoded.Content, content) {
 		t.Errorf("content = %q, want %q", decoded.Content, content)

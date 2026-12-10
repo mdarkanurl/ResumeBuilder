@@ -10,12 +10,13 @@ import (
 )
 
 const (
-	headerFilename    = "filename"
-	headerLocation    = "location"
-	headerUploadedAt  = "uploaded_at"
-	headerContentType = "content_type"
-	contentTypePDF    = "application/pdf"
-	maxMessageBytes   = 10 << 20
+	headerFilename       = "filename"
+	headerLocation       = "location"
+	headerJobDescription = "job_description"
+	headerUploadedAt     = "uploaded_at"
+	headerContentType    = "content_type"
+	contentTypePDF       = "application/pdf"
+	maxMessageBytes      = 10 << 20
 )
 
 func encodeMessage(event service.ResumeUploadedEvent) kafkago.Message {
@@ -26,6 +27,9 @@ func encodeMessage(event service.ResumeUploadedEvent) kafkago.Message {
 	}
 	if event.Location != "" {
 		headers = append(headers, kafkago.Header{Key: headerLocation, Value: []byte(event.Location)})
+	}
+	if event.JobDescription != "" {
+		headers = append(headers, kafkago.Header{Key: headerJobDescription, Value: []byte(event.JobDescription)})
 	}
 
 	return kafkago.Message{
@@ -46,6 +50,8 @@ func decodeMessage(msg kafkago.Message) (service.ResumeUploadedEvent, error) {
 			event.Filename = string(header.Value)
 		case headerLocation:
 			event.Location = string(header.Value)
+		case headerJobDescription:
+			event.JobDescription = string(header.Value)
 		case headerUploadedAt:
 			uploadedAt = string(header.Value)
 		case headerContentType:

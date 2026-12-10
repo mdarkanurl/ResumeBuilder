@@ -43,12 +43,16 @@ func (h *ResumeHandler) Upload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	result, err := h.service.Upload(r.Context(), header.Filename, file)
+	jobDescription := r.FormValue("job_description")
+
+	result, err := h.service.Upload(r.Context(), header.Filename, jobDescription, file)
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrNotPDF),
 			errors.Is(err, service.ErrEmptyFile),
-			errors.Is(err, service.ErrInvalidFilename):
+			errors.Is(err, service.ErrInvalidFilename),
+			errors.Is(err, service.ErrJobDescriptionRequired),
+			errors.Is(err, service.ErrJobDescriptionTooShort):
 			http.Error(w, err.Error(), http.StatusBadRequest)
 		default:
 			log.Printf("upload %q failed: %v", header.Filename, err)

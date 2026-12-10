@@ -30,8 +30,8 @@ func main() {
 	log.Printf("worker consuming %q from %v (group %q)", cfg.KafkaTopic, cfg.KafkaBrokers, cfg.KafkaGroupID)
 
 	err := consumer.Run(ctx, func(ctx context.Context, event service.ResumeUploadedEvent) error {
-		log.Printf("resume received: filename=%q location=%q size=%d uploaded_at=%s",
-			event.Filename, event.Location, event.Size(), event.UploadedAt.Format(time.RFC3339))
+		log.Printf("resume received: filename=%q location=%q size=%d job_description_chars=%d uploaded_at=%s",
+			event.Filename, event.Location, event.Size(), len(event.JobDescription), event.UploadedAt.Format(time.RFC3339))
 
 		text, err := extract.Text(ctx, event.Content)
 		if err != nil {
